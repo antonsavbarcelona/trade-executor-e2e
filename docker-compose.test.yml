@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: trade_executor_test
+      POSTGRES_USER: trade_executor
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trade_executor -d trade_executor_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../TradeExecutor
+      args:
+        BIN: api
+    environment:
+      DATABASE_URL: postgres://trade_executor:secret@postgres:5432/trade_executor_test
+      REDIS_URL: redis://redis:6379
+      EXECUTOR_API_TOKEN: e2e-test-token
+      PORT: 3000
+      RUST_LOG: info
+    ports:
+      - "3001:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../TradeExecutor
+      args:
+        BIN: worker
+    environment:
+      DATABASE_URL: postgres://trade_executor:secret@postgres:5432/trade_executor_test
+      REDIS_URL: redis://redis:6379
+      RUST_LOG: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
